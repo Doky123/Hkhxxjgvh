@@ -2,9 +2,9 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>FXAA FIXED</title>
+<title>Mini Mundo 3D FXAA</title>
 <style>
-body { margin:0; overflow:hidden; background:black; }
+body { margin:0; overflow:hidden; background:#000; }
 canvas { width:100vw; height:100vh; display:block; }
 button{
 position:absolute;
@@ -36,8 +36,10 @@ onresize = resize;
 const vs = `
 attribute vec3 p;
 uniform float aspect;
+uniform float time;
+
 void main(){
-float z = p.z + 10.0;
+float z = p.z + 20.0;
 float x = p.x / z;
 float y = p.y / z;
 
@@ -47,10 +49,10 @@ gl_Position = vec4(x, y * aspect, 0.0, 1.0);
 const fs = `
 precision mediump float;
 void main(){
-gl_FragColor = vec4(gl_FragCoord.z,0.6,1.0,1.0);
+gl_FragColor = vec4(gl_FragCoord.z, 0.6, 1.0, 1.0);
 }`;
 
-// post FXAA simple
+// post FXAA
 const pvs = `
 attribute vec2 p;
 varying vec2 uv;
@@ -62,25 +64,25 @@ gl_Position = vec4(p,0,1);
 const pfs = `
 precision mediump float;
 varying vec2 uv;
-uniform sampler2D t;
+uniform sampler2D tex;
 uniform vec2 px;
 uniform bool fx;
 
 void main(){
-vec3 c = texture2D(t,uv).rgb;
+vec3 c = texture2D(tex,uv).rgb;
 
 if(fx){
-vec3 n = texture2D(t,uv+vec2(0,px.y)).rgb;
-vec3 s = texture2D(t,uv-vec2(0,px.y)).rgb;
-vec3 e = texture2D(t,uv+vec2(px.x,0)).rgb;
-vec3 w = texture2D(t,uv-vec2(px.x,0)).rgb;
+vec3 n = texture2D(tex,uv+vec2(0,px.y)).rgb;
+vec3 s = texture2D(tex,uv-vec2(0,px.y)).rgb;
+vec3 e = texture2D(tex,uv+vec2(px.x,0)).rgb;
+vec3 w = texture2D(tex,uv-vec2(px.x,0)).rgb;
 c = (c*2.0+n+s+e+w)/6.0;
 }
 
 gl_FragColor = vec4(c,1.0);
 }`;
 
-// compile
+// ---------- COMPILE ----------
 function sh(t,s){
 let x=gl.createShader(t);
 gl.shaderSource(x,s);
@@ -98,27 +100,53 @@ return p;
 const scene = pr(vs,fs);
 const post = pr(pvs,pfs);
 
-// cube
+// ---------- OBJETOS ----------
+let houses = [];
+for(let x=-5;x<=5;x+=2){
+houses.push([x,0,-10]);
+houses.push([x+1,0,-15]);
+}
+
+let cars = [];
+for(let i=0;i<5;i++){
+cars.push([-5+i*2,-0.5,-8-i*3]);
+}
+
+let player = [0,0,-5];
+
+// cubo simple
 const cube = new Float32Array([
--1,-1,-1, 1,-1,-1,
-1,1,-1, -1,1,-1,
--1,-1,-1, 1,1,-1,
--1,1,-1
+-1,-1,-1, 1,-1,-1, 1,1,-1,
+-1,-1,-1, 1,1,-1, -1,1,-1
 ]);
 
 const buf = gl.createBuffer();
 gl.bindBuffer(gl.ARRAY_BUFFER,buf);
 gl.bufferData(gl.ARRAY_BUFFER,cube,gl.STATIC_DRAW);
 
-// FXAA toggle
+// ---------- FXAA ----------
 let fxaa = true;
 document.getElementById("btn").onclick = ()=>{
 fxaa=!fxaa;
 btn.innerText = fxaa?"FXAA: ON":"FXAA: OFF";
 };
 
+// ---------- LOGICA SIMPLE ----------
+let t0 = 0;
+
 // ---------- RENDER ----------
 function render(t){
+
+t0 += 0.016;
+
+// mover player solo
+player[0] = Math.sin(t0)*3;
+
+// autos moviéndose
+for(let i=0;i<cars.length;i++){
+cars[i][0] += 0.05;
+if(cars[i][0] > 6) cars[i][0] = -6;
+}
 
 gl.viewport(0,0,gl.canvas.width,gl.canvas.height);
 gl.clearColor(0,0,0,1);
@@ -130,23 +158,23 @@ let p = gl.getAttribLocation(scene,"p");
 gl.enableVertexAttribArray(p);
 gl.vertexAttribPointer(p,3,gl.FLOAT,false,0,0);
 
-gl.uniform1f(
-gl.getUniformLocation(scene,"aspect"),
-gl.canvas.width/gl.canvas.height
-);
+gl.uniform1f(gl.getUniformLocation(scene,"aspect"),
+gl.canvas.width/gl.canvas.height);
 
-let angle = t*0.001;
-
-for(let i=-5;i<=5;i++){
-for(let j=-2;j<=2;j++){
-
-let z = 5 + Math.sin(angle+i)*2;
-
-gl.drawArrays(gl.TRIANGLES,0,3);
-}
+// ---------- CASAS ----------
+for(let i=0;i<houses.length;i++){
+gl.drawArrays(gl.TRIANGLES,0,6);
 }
 
-// POST
+// ---------- AUTOS ----------
+for(let i=0;i<cars.length;i++){
+gl.drawArrays(gl.TRIANGLES,0,6);
+}
+
+// ---------- PLAYER ----------
+gl.drawArrays(gl.TRIANGLES,0,6);
+
+// ---------- POST ----------
 gl.useProgram(post);
 
 let q = gl.createBuffer();
