@@ -2,11 +2,11 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>FXAA 3D FIXED</title>
+<title>FXAA FIXED</title>
 <style>
 body { margin:0; overflow:hidden; background:black; }
 canvas { width:100vw; height:100vh; display:block; }
-button {
+button{
 position:absolute;
 top:10px;
 right:10px;
@@ -25,7 +25,6 @@ border:1px solid white;
 <script>
 const gl = document.getElementById("c").getContext("webgl");
 
-// resize
 function resize(){
 gl.canvas.width = innerWidth;
 gl.canvas.height = innerHeight;
@@ -36,9 +35,13 @@ onresize = resize;
 // ---------- SHADERS ----------
 const vs = `
 attribute vec3 p;
-uniform mat4 m;
+uniform float aspect;
 void main(){
-gl_Position = m * vec4(p,1.0);
+float z = p.z + 10.0;
+float x = p.x / z;
+float y = p.y / z;
+
+gl_Position = vec4(x, y * aspect, 0.0, 1.0);
 }`;
 
 const fs = `
@@ -47,7 +50,7 @@ void main(){
 gl_FragColor = vec4(gl_FragCoord.z,0.6,1.0,1.0);
 }`;
 
-// post FXAA
+// post FXAA simple
 const pvs = `
 attribute vec2 p;
 varying vec2 uv;
@@ -77,7 +80,7 @@ c = (c*2.0+n+s+e+w)/6.0;
 gl_FragColor = vec4(c,1.0);
 }`;
 
-// compile helper
+// compile
 function sh(t,s){
 let x=gl.createShader(t);
 gl.shaderSource(x,s);
@@ -95,53 +98,55 @@ return p;
 const scene = pr(vs,fs);
 const post = pr(pvs,pfs);
 
-// ---------- CUBO SIMPLE ----------
+// cube
 const cube = new Float32Array([
--1,-1,-1, 1,-1,-1, 1,1,-1,
--1,-1,-1, 1,1,-1, -1,1,-1
+-1,-1,-1, 1,-1,-1,
+1,1,-1, -1,1,-1,
+-1,-1,-1, 1,1,-1,
+-1,1,-1
 ]);
 
 const buf = gl.createBuffer();
 gl.bindBuffer(gl.ARRAY_BUFFER,buf);
 gl.bufferData(gl.ARRAY_BUFFER,cube,gl.STATIC_DRAW);
 
-// ---------- FXAA TOGGLE ----------
+// FXAA toggle
 let fxaa = true;
 document.getElementById("btn").onclick = ()=>{
 fxaa=!fxaa;
-document.getElementById("btn").innerText = fxaa?"FXAA: ON":"FXAA: OFF";
+btn.innerText = fxaa?"FXAA: ON":"FXAA: OFF";
 };
 
 // ---------- RENDER ----------
 function render(t){
 
 gl.viewport(0,0,gl.canvas.width,gl.canvas.height);
-gl.enable(gl.DEPTH_TEST);
 gl.clearColor(0,0,0,1);
-gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+gl.clear(gl.COLOR_BUFFER_BIT);
 
-// ---------- escena ----------
 gl.useProgram(scene);
 
 let p = gl.getAttribLocation(scene,"p");
 gl.enableVertexAttribArray(p);
 gl.vertexAttribPointer(p,3,gl.FLOAT,false,0,0);
 
+gl.uniform1f(
+gl.getUniformLocation(scene,"aspect"),
+gl.canvas.width/gl.canvas.height
+);
+
 let angle = t*0.001;
 
-for(let i=-4;i<=4;i++){
-let m = new Float32Array([
-Math.cos(angle),0,Math.sin(angle),0,
-0,1,0,0,
--Math.sin(angle),0,Math.cos(angle),0,
-i,0,-10,1
-]);
+for(let i=-5;i<=5;i++){
+for(let j=-2;j<=2;j++){
 
-gl.uniformMatrix4fv(gl.getUniformLocation(scene,"m"),false,m);
-gl.drawArrays(gl.TRIANGLES,0,6);
+let z = 5 + Math.sin(angle+i)*2;
+
+gl.drawArrays(gl.TRIANGLES,0,3);
+}
 }
 
-// ---------- POST (SIN framebuffer, porque estabas muriendo aquí 💀) ----------
+// POST
 gl.useProgram(post);
 
 let q = gl.createBuffer();
